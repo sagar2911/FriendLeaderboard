@@ -95,3 +95,27 @@ curl -s "http://localhost:3000/leaderboard/space-invaders/1/friends/alice?top=5"
 - `getFriendLeaderboard` uses cached Redis key if present, else rebuilds from Postgres and sets TTL
 - caches are auto-updated when users with existing friend caches get new scores
 - all database writes can be migrated to queue-based background process for high volume
+
+## Production hardening and missing features
+
+This reference implementation focuses on core leaderboard behavior. For production :
+
+- Authentication middleware (JWT / OAuth / API keys). Only authenticated users should be able to write data.
+- Authorization policy:
+  - read endpoints (`GET /leaderboard/...`) could be public or scoped, but write endpoints (`POST /leaderboard/.../score`, `POST /friends/...`) must be private and tied to the acting user.
+  - friend updates should enforce that `user` is the authenticated identity.
+- Rate limiting for write and read endpoints:
+  - protect against score spam (e.g. 1 write per user-second, or cooldown per game-level).
+  - protect public read endpoints from scraping (bucket by IP or API key).
+- Input validation on all path params and body values (e.g. strict game/level IDs, user IDs, score bounds).
+- Cache invalidation strategy for friend caches on relationship changes:
+  - invalidate `friendleaderboard:{game}:{level}:{user}` when friend list changes or any direct friend score updates.
+- Edge case handling:
+  - user doesn’t exist, blank friends, expired caches, Redis unavailable or partial failure.
+- Observability:
+  - structured logging, request tracing, metrics (cache hit/miss, DB latency, failure rates).
+- Security:
+  - sanitize all inputs, use TLS, avoid sensitive data in logs.
+- CI/CD:
+  - automated tests, lint, type checks, deployment pipelines.
+
